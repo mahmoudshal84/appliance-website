@@ -2203,8 +2203,8 @@ const Navigation = () => (
               className="h-10 sm:h-12 w-auto"
             />
             {/* Name is hidden only at mid desktop widths, where the full menu needs the room */}
-            <span className="text-lg xl:text-xl font-bold text-blue-400 whitespace-nowrap nav:hidden navfull:inline">
-              Appliance House
+            <span className="text-lg xl:text-xl font-extrabold tracking-tight text-gray-900 whitespace-nowrap nav:hidden navfull:inline">
+              Appliance <span className="text-blue-600">House</span>
             </span>
           </button>
         </div>
@@ -2941,17 +2941,27 @@ const Navigation = () => (
               fetchPriority="high"
               className="absolute inset-0 w-full h-full object-cover object-center"
             />
-            <div className="absolute inset-0" style={{ backgroundColor: 'rgba(0, 0, 0, 0.4)' }} />
+            {/* Slightly darker in the middle so the headline stays readable over the photo */}
+            <div
+              className="absolute inset-0"
+              style={{ background: 'radial-gradient(ellipse 60% 50% at center, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.45) 60%, rgba(0, 0, 0, 0.35) 100%)' }}
+            />
             
             <div className="relative z-10 text-center text-white px-4 sm:px-6 lg:px-8">
-              <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-6 leading-tight">
+              <h1
+                className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-6 leading-tight"
+                style={{ textShadow: '0 2px 16px rgba(0, 0, 0, 0.55)' }}
+              >
                 Premium Appliances,
                 <br />
-                <span className="text-blue-400 bg-clip-text">
+                <span className="text-blue-300" style={{ textShadow: '0 2px 16px rgba(0, 0, 0, 0.7)' }}>
                   Scratch & Dent Prices
                 </span>
               </h1>
-              <p className="text-lg sm:text-xl md:text-2xl mb-8 max-w-3xl mx-auto leading-relaxed">
+              <p
+                className="text-lg sm:text-xl md:text-2xl mb-8 max-w-3xl mx-auto leading-relaxed"
+                style={{ textShadow: '0 2px 12px rgba(0, 0, 0, 0.55)' }}
+              >
                 Save up to 60% on premium appliances.
                 Same warranties, same quality, incredible savings.
               </p>
