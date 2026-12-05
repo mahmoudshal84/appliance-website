@@ -164,8 +164,8 @@ const brands = [
   { name: "Hotpoint", logo: '/images/logos/hotpointlogo.png' },
   { name: "Amana", logo: '/images/logos/amanalogo.svg' },
   { name: "Midea", logo: '/images/logos/midealogo.jpg' },
-  { name: "Cafe", logo: '/images/logos/cafelogo1.jpg' },
-  { name: "Bosch", logo: '/images/logos/boschlogo1.png' }
+  { name: "Cafe", logo: '/images/logos/cafelogo.png' },
+  { name: "Bosch", logo: '/images/logos/boschlogo.png' }
 ];
 
 // Appliance categories for square tabs
@@ -2932,12 +2932,16 @@ const Navigation = () => (
           
           {/* Hero Section with Commercial Appliance Image Background */}
           <section className="relative h-screen flex items-center justify-center overflow-hidden">
-            <div 
-              className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-              style={{
-                backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), url('/images/lastimage.webp')`
-              }}
+            {/* Browser picks the smallest image that is still sharp for the screen */}
+            <img
+              src="/images/hero-kitchen-1280.webp"
+              srcSet="/images/hero-kitchen-800.webp 800w, /images/hero-kitchen-1280.webp 1280w, /images/hero-kitchen-2000.webp 2000w"
+              sizes="(max-aspect-ratio: 3/2) 147vh, 100vw"
+              alt="Kitchen with stainless steel refrigerator, range, microwave and dishwasher"
+              fetchPriority="high"
+              className="absolute inset-0 w-full h-full object-cover object-center"
             />
+            <div className="absolute inset-0" style={{ backgroundColor: 'rgba(0, 0, 0, 0.4)' }} />
             
             <div className="relative z-10 text-center text-white px-4 sm:px-6 lg:px-8">
               <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-bold mb-6 leading-tight">
