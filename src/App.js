@@ -2204,7 +2204,7 @@ const Navigation = () => (
             />
             {/* Name is hidden only at mid desktop widths, where the full menu needs the room */}
             <span className="text-lg xl:text-xl font-extrabold tracking-tight text-gray-900 whitespace-nowrap nav:hidden navfull:inline">
-              Appliance <span className="text-blue-600">House</span>
+              Appliance House
             </span>
           </button>
         </div>
