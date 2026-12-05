@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, memo } from 'react';
+import React, { useState, useEffect, useCallback, useRef, memo } from 'react';
+import { trackPageView, trackViewContent, trackContact } from './metaPixel';
 import { createPortal } from 'react-dom';
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut as firebaseSignOut } from 'firebase/auth';
@@ -77,25 +78,94 @@ const navigationItems = [
       { name: "Electric Ranges", key: "electric-ranges" },
       { name: "Gas Ranges", key: "gas-ranges" },
       { name: "Wall Ovens", key: "wall-ovens" },
-      { name: "Range Hoods", key: "range-hoods" }
+      { name: "Range Hoods", key: "range-hoods" },
+      { name: "Microwaves", key: "microwaves" },
+      { name: "Cooktops", key: "cooktops" }
     ]
+  },
+  {
+    name: "Other",
+    key: "other"
   }
 ];
 
+// Store location (used on every page, footer and map)
+const STORE_ADDRESS = {
+  line1: '107 Means Drive',
+  cityStateZip: 'Nicholasville, KY 40356',
+  directions: "Located right behind Sam's and Kohl's",
+  mapEmbedUrl: 'https://maps.google.com/maps?q=107%20Means%20Drive%2C%20Nicholasville%2C%20KY%2040356&z=15&output=embed',
+  directionsUrl: 'https://www.google.com/maps/dir/?api=1&destination=107%20Means%20Drive%2C%20Nicholasville%2C%20KY%2040356'
+};
+
+// Single list of brands used by the admin form, admin filter and shop filters.
+// "Other" is kept last on purpose.
+const BRAND_NAMES = [
+  'Samsung', 'GE', 'GE Profile', 'Whirlpool', 'LG', 'KitchenAid', 'Frigidaire',
+  'Maytag', 'Hotpoint', 'Amana', 'Midea', 'Cafe', 'Bosch', 'Haier', 'Hisense', 'Other'
+];
+
+// Single list of top-level categories (value = what is stored in Firebase).
+const CATEGORY_OPTIONS = [
+  { value: 'refrigerators', label: 'Refrigerators' },
+  { value: 'washers', label: 'Washers' },
+  { value: 'dryers', label: 'Dryers' },
+  { value: 'dishwashers', label: 'Dishwashers' },
+  { value: 'freezers', label: 'Freezers' },
+  { value: 'washer-dryer-sets', label: 'Washer & Dryer Sets' },
+  { value: 'laundry-centers', label: 'Laundry Centers' },
+  { value: 'stoves', label: 'Stoves' },
+  { value: 'other', label: 'Other' }
+];
+
+const getCategoryLabel = (key) => {
+  const match = CATEGORY_OPTIONS.find(c => c.value === key);
+  if (match) return match.label;
+  return key ? key.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : '';
+};
+
+// ---- URL routing helpers (each page/product gets its own link) ----
+const slugify = (text) => String(text || '')
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/^-+|-+$/g, '');
+
+const getProductPath = (product) =>
+  `/product/${encodeURIComponent(product.id)}/${slugify(`${product.brand} ${product.modelNumber}`)}`;
+
+// Turns the current address bar into { page, category, type, productId }
+const parseLocation = () => {
+  const parts = window.location.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  switch (parts[0]) {
+    case 'admin':
+      return { page: 'admin' };
+    case 'financing':
+      return { page: 'financing' };
+    case 'contact':
+      return { page: 'contact' };
+    case 'category':
+      return parts[1] ? { page: 'category', category: parts[1], type: parts[2] || '' } : { page: 'home' };
+    case 'product':
+      return parts[1] ? { page: 'product-detail', productId: parts[1] } : { page: 'home' };
+    default:
+      return { page: 'home' };
+  }
+};
+
 // Brand logos for scrolling section
 const brands = [
-  { name: "GE", logo: 'images/logos/gelogo.png' },
-  { name: "Samsung", logo: 'images/logos/samsunglogo.png' },
-  { name: "Whirlpool", logo: 'images/logos/whirlpoollogo.png' },
-  { name: "LG", logo: 'images/logos/lglogo.jpg' },
-  { name: "KitchenAid", logo: 'images/logos/kitchenaidlogo.png' },
-  { name: "Frigidaire", logo: 'images/logos/frigidairelogo.png' },
-  { name: "Maytag", logo: 'images/logos/maytaglogo.png' },
-  { name: "Hotpoint", logo: 'images/logos/hotpointlogo.png' },
-  { name: "Amana", logo: 'images/logos/amanalogo.svg' },
-  { name: "Midea", logo: 'images/logos/midealogo.jpg' },
-  { name: "Cafe", logo: 'images/logos/cafelogo1.jpg' },
-  { name: "Bosch", logo: 'images/logos/boschlogo1.png' }
+  { name: "GE", logo: '/images/logos/gelogo.png' },
+  { name: "Samsung", logo: '/images/logos/samsunglogo.png' },
+  { name: "Whirlpool", logo: '/images/logos/whirlpoollogo.png' },
+  { name: "LG", logo: '/images/logos/lglogo.jpg' },
+  { name: "KitchenAid", logo: '/images/logos/kitchenaidlogo.png' },
+  { name: "Frigidaire", logo: '/images/logos/frigidairelogo.png' },
+  { name: "Maytag", logo: '/images/logos/maytaglogo.png' },
+  { name: "Hotpoint", logo: '/images/logos/hotpointlogo.png' },
+  { name: "Amana", logo: '/images/logos/amanalogo.svg' },
+  { name: "Midea", logo: '/images/logos/midealogo.jpg' },
+  { name: "Cafe", logo: '/images/logos/cafelogo1.jpg' },
+  { name: "Bosch", logo: '/images/logos/boschlogo1.png' }
 ];
 
 // Appliance categories for square tabs
@@ -582,31 +652,9 @@ const ItemFormModal = React.memo(({
 
   if (!showModal) return null;
 
-  const brandOptions = [
-    { value: "Samsung", label: "Samsung" },
-    { value: "GE", label: "GE" },
-    { value: "Whirlpool", label: "Whirlpool" },
-    { value: "LG", label: "LG" },
-    { value: "KitchenAid", label: "KitchenAid" },
-    { value: "Frigidaire", label: "Frigidaire" },
-    { value: "Maytag", label: "Maytag" },
-    { value: "Hotpoint", label: "Hotpoint" },
-    { value: "Amana", label: "Amana" },
-    { value: "Midea", label: "Midea" },
-    { value: "Cafe", label: "Cafe" },
-    { value: "Bosch", label: "Bosch" }
-  ];
+  const brandOptions = BRAND_NAMES.map(name => ({ value: name, label: name }));
 
-  const categoryOptions = [
-    { value: "refrigerators", label: "Refrigerators" },
-    { value: "washers", label: "Washers" },
-    { value: "dryers", label: "Dryers" },
-    { value: "dishwashers", label: "Dishwashers" },
-    { value: "freezers", label: "Freezers" },
-    { value: "washer-dryer-sets", label: "Washer & Dryer Sets" },
-    { value: "laundry-centers", label: "Laundry Centers" },
-    { value: "stoves", label: "Stoves" }
-  ];
+  const categoryOptions = CATEGORY_OPTIONS;
 
   const subcategoryOptions = getSubcategoryOptions(itemForm.category).map(sub => ({
     value: sub,
@@ -1029,18 +1077,9 @@ const InventoryFilters = memo(({ filters, onFilterChange }) => {
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
           >
             <option value="">All Brands</option>
-            <option value="Samsung">Samsung</option>
-            <option value="GE">GE</option>
-            <option value="Whirlpool">Whirlpool</option>
-            <option value="LG">LG</option>
-            <option value="KitchenAid">KitchenAid</option>
-            <option value="Frigidaire">Frigidaire</option>
-            <option value="Maytag">Maytag</option>
-            <option value="Hotpoint">Hotpoint</option>
-            <option value="Amana">Amana</option>
-            <option value="Midea">Midea</option>
-            <option value="Cafe">Cafe</option>
-            <option value="Bosch">Bosch</option>
+            {BRAND_NAMES.map(name => (
+              <option key={name} value={name}>{name}</option>
+            ))}
           </select>
         </div>
 
@@ -1052,12 +1091,17 @@ const InventoryFilters = memo(({ filters, onFilterChange }) => {
             className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
           >
             <option value="">All Categories</option>
-            <option value="refrigerators">Refrigerators</option>
-            <option value="washers">Washers</option>
-            <option value="dryers">Dryers</option>
-            <option value="dishwashers">Dishwashers</option>
-            <option value="freezers">Freezers</option>
-            <option value="stoves">Stoves</option>
+            {CATEGORY_OPTIONS.map(cat => (
+              <React.Fragment key={cat.value}>
+                <option value={cat.value}>{cat.label}</option>
+                {cat.value === 'stoves' && (
+                  <>
+                    <option value="stoves/microwaves">&nbsp;&nbsp;&nbsp;Stoves › Microwaves</option>
+                    <option value="stoves/cooktops">&nbsp;&nbsp;&nbsp;Stoves › Cooktops</option>
+                  </>
+                )}
+              </React.Fragment>
+            ))}
           </select>
         </div>
 
@@ -1358,16 +1402,24 @@ function App() {
 const updatePageSEO = useCallback((page, category = null) => {
   const baseTitle = "Appliance House | Discount Appliances Nicholasville & Lexington KY";
   const baseDescription = "Premium scratch & dent appliances at unbeatable prices in Nicholasville, KY. Save up to 60% on refrigerators, washers, dryers, dishwashers. Serving Lexington area with full warranties.";
-  
+
   let title = baseTitle;
   let description = baseDescription;
 
   switch (page) {
     case 'category':
       if (category) {
-        const categoryName = category.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase());
+        const categoryName = getCategoryLabel(category);
         title = `${categoryName} - Discount ${categoryName} Nicholasville KY | Appliance House`;
         description = `Shop discount ${categoryName.toLowerCase()} in Nicholasville, KY. Save up to 60% on premium ${categoryName.toLowerCase()} with full warranties. Serving Lexington area.`;
+      }
+      break;
+    case 'product-detail':
+      // For product pages the second argument is the product itself
+      if (category && typeof category === 'object') {
+        const product = category;
+        title = `${product.brand} ${product.modelNumber} - $${Number(product.actualPrice).toLocaleString()} | Appliance House Nicholasville KY`;
+        description = `${product.brand} ${product.modelNumber} for $${Number(product.actualPrice).toLocaleString()} (MSRP $${Number(product.msrp).toLocaleString()}) at Appliance House in Nicholasville, KY.`;
       }
       break;
     case 'financing':
@@ -1389,19 +1441,28 @@ const updatePageSEO = useCallback((page, category = null) => {
   if (metaDescription) {
     metaDescription.setAttribute('content', description);
   }
+
+  // Point canonical / og:url at the page actually being viewed
+  const pageUrl = `https://www.appliancehouse.com${window.location.pathname}`;
+  const canonical = document.querySelector('link[rel="canonical"]');
+  if (canonical) canonical.setAttribute('href', pageUrl);
+  const ogUrl = document.querySelector('meta[property="og:url"]');
+  if (ogUrl) ogUrl.setAttribute('content', pageUrl);
 }, []);
 
-  // Detect admin route from URL
-  const [currentPage, setCurrentPage] = useState(() => {
-    return window.location.pathname === '/admin' ? 'admin' : 'home';
-  });
-  const [selectedCategory, setSelectedCategory] = useState(null);
+  // Read the starting page from the URL so a refresh or shared link opens the same page
+  const [initialRoute] = useState(() => parseLocation());
+  const [currentPage, setCurrentPage] = useState(initialRoute.page);
+  const [selectedCategory, setSelectedCategory] = useState(initialRoute.category || null);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  // Product id from the URL that is waiting for inventory to finish loading
+  const [pendingProductId, setPendingProductId] = useState(initialRoute.productId || null);
+  const [inventoryLoaded, setInventoryLoaded] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedFilters, setSelectedFilters] = useState({
     brands: [],
     priceRange: '',
-    type: '',
+    type: initialRoute.type || '',
     minPrice: 0,
     maxPrice: 5000
   });
@@ -1572,10 +1633,84 @@ const updatePageSEO = useCallback((page, category = null) => {
         setFilteredItems(mockInventoryItems);
       } finally {
         setIsLoading(false);
+        setInventoryLoaded(true);
       }
     };
 
     fetchInventoryFromFirebase();
+  }, []);
+
+  // Once inventory loads, open the product named in the URL (shared link / page refresh)
+  useEffect(() => {
+    if (!pendingProductId || !inventoryLoaded) return;
+    const product = inventoryItems.find(item => item.id === pendingProductId);
+    setSelectedProduct(product && product.status === 'floor-display' ? product : null);
+    setPendingProductId(null);
+  }, [pendingProductId, inventoryLoaded, inventoryItems]);
+
+  // Keep the address bar in sync with what is on screen
+  const lastRouteKeyRef = useRef(null);
+  useEffect(() => {
+    let path;
+    switch (currentPage) {
+      case 'admin': path = '/admin'; break;
+      case 'financing': path = '/financing'; break;
+      case 'contact': path = '/contact'; break;
+      case 'category':
+        path = selectedCategory
+          ? `/category/${selectedCategory}${selectedFilters.type ? `/${selectedFilters.type}` : ''}`
+          : '/';
+        break;
+      case 'product-detail':
+        if (!selectedProduct) return; // still loading from a shared link, or not found: leave URL as is
+        path = getProductPath(selectedProduct);
+        break;
+      default: path = '/';
+    }
+
+    // Changing only the "type" filter replaces the history entry instead of adding one
+    const routeKey = `${currentPage}|${selectedCategory || ''}|${selectedProduct ? selectedProduct.id : ''}`;
+    const previousRouteKey = lastRouteKeyRef.current;
+    if (path !== window.location.pathname) {
+      if (previousRouteKey === routeKey) {
+        window.history.replaceState({}, '', path);
+      } else {
+        window.history.pushState({}, '', path);
+      }
+    }
+    lastRouteKeyRef.current = routeKey;
+
+    updatePageSEO(currentPage, currentPage === 'product-detail' ? selectedProduct : selectedCategory);
+    trackPageView();
+    if (currentPage === 'product-detail' && routeKey !== previousRouteKey) {
+      trackViewContent(selectedProduct);
+    }
+  }, [currentPage, selectedCategory, selectedFilters.type, selectedProduct, updatePageSEO]);
+
+  // Browser back/forward buttons
+  const inventoryItemsRef = useRef(inventoryItems);
+  inventoryItemsRef.current = inventoryItems;
+  useEffect(() => {
+    const handlePopState = () => {
+      const route = parseLocation();
+      lastRouteKeyRef.current = null;
+      setSelectedFilters({ brands: [], priceRange: '', type: route.type || '', minPrice: 0, maxPrice: 5000 });
+      setSelectedCategory(route.category || null);
+      if (route.page === 'product-detail') {
+        const product = inventoryItemsRef.current.find(item => item.id === route.productId);
+        if (product) {
+          setSelectedProduct(product);
+        } else {
+          setSelectedProduct(null);
+          setPendingProductId(route.productId);
+        }
+      } else {
+        setSelectedProduct(null);
+      }
+      setCurrentPage(route.page);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   // Filter and sort inventory items
@@ -1596,7 +1731,12 @@ const updatePageSEO = useCallback((page, category = null) => {
     }
 
     if (inventoryFilters.category) {
-      filtered = filtered.filter(item => item.category === inventoryFilters.category);
+      // Values like "stoves/microwaves" filter by category + subcategory
+      const [filterCategory, filterSubcategory] = inventoryFilters.category.split('/');
+      filtered = filtered.filter(item =>
+        item.category === filterCategory &&
+        (!filterSubcategory || item.subcategory === filterSubcategory)
+      );
     }
 
     if (inventoryFilters.status) {
@@ -2024,7 +2164,8 @@ console.log('🔐 Current authenticated user:', {
       'dishwashers': [],
       'washer-dryer-sets': ['front-load', 'top-load'],
       'laundry-centers': [],
-      'stoves': ['electric-ranges', 'gas-ranges', 'wall-ovens', 'range-hoods']
+      'stoves': ['electric-ranges', 'gas-ranges', 'wall-ovens', 'range-hoods', 'microwaves', 'cooktops'],
+      'other': []
     };
     return subcategories[category] || [];
   };
@@ -2057,11 +2198,12 @@ const Navigation = () => (
             className="flex items-center space-x-2"
           >
             <img 
-              src="images/logos/company-logo.jpg" 
+              src="/images/logos/company-logo.jpg" 
               alt="Appliance House Logo" 
               className="h-10 sm:h-12 w-auto"
             />
-            <span className="text-lg xl:text-xl font-bold text-blue-400 whitespace-nowrap">
+            {/* Name is hidden only at mid desktop widths, where the full menu needs the room */}
+            <span className="text-lg xl:text-xl font-bold text-blue-400 whitespace-nowrap nav:hidden navfull:inline">
               Appliance House
             </span>
           </button>
@@ -2250,22 +2392,51 @@ const Navigation = () => (
   const ProductDetailPage = ({ product }) => {
     const [currentMediaIndex, setCurrentMediaIndex] = useState(0);
     const [isMediaModalOpen, setIsMediaModalOpen] = useState(false);
+    const [linkCopied, setLinkCopied] = useState(false);
 
     if (!product) {
+      const stillLoading = pendingProductId || !inventoryLoaded;
       return (
-        <div className="min-h-screen bg-white flex items-center justify-center">
-          <div className="text-center">
-            <h1 className="text-2xl font-bold text-gray-900 mb-4">Product Not Found</h1>
-            <button 
-              onClick={() => setCurrentPage('home')}
-              className="text-blue-600 hover:text-blue-800"
-            >
-              Return to Home
-            </button>
+        <div className="min-h-screen bg-white">
+          <Navigation />
+          <div className="pt-20 min-h-screen flex items-center justify-center px-4">
+            {stillLoading ? (
+              <div className="text-center text-gray-600">
+                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mx-auto mb-4"></div>
+                Loading product...
+              </div>
+            ) : (
+              <div className="text-center">
+                <h1 className="text-2xl font-bold text-gray-900 mb-2">This item is no longer available</h1>
+                <p className="text-gray-600 mb-6">It may have been sold. Take a look at what we have in stock right now.</p>
+                <button
+                  onClick={() => { setCurrentPage('home'); setSelectedCategory(null); window.scrollTo(0, 0); }}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-semibold transition-colors"
+                >
+                  Browse Appliances
+                </button>
+              </div>
+            )}
           </div>
         </div>
       );
     }
+
+    const handleShare = async () => {
+      const url = `https://www.appliancehouse.com${getProductPath(product)}`;
+      const shareData = { title: `${product.brand} ${product.modelNumber} | Appliance House`, url };
+      try {
+        if (navigator.share) {
+          await navigator.share(shareData);
+          return;
+        }
+        await navigator.clipboard.writeText(url);
+        setLinkCopied(true);
+        setTimeout(() => setLinkCopied(false), 2500);
+      } catch (err) {
+        // User cancelled the share sheet; nothing to do
+      }
+    };
 
     const images = product.images && product.images.length > 0 
       ? product.images 
@@ -2291,13 +2462,15 @@ const Navigation = () => (
     setCurrentPage('category');
     setSelectedProduct(null);
     setSelectedCategory(product.category);
+    setSelectedFilters({ brands: [], priceRange: '', type: '', minPrice: 0, maxPrice: 5000 });
+    window.scrollTo(0, 0);
   }}
   className="inline-flex items-center px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 hover:text-gray-900 rounded-lg font-medium transition-all duration-200 transform hover:scale-105 shadow-sm hover:shadow-md"
 >
   <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
   </svg>
-  Back to {product.category.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+  Back to {getCategoryLabel(product.category)}
 </button>
             </div>
 
@@ -2423,21 +2596,32 @@ const Navigation = () => (
 
                 {/* Contact Buttons */}
                 <div className="space-y-4">
-                  <a 
+                  <a
   href="tel:+18592173800"
+  onClick={() => trackContact('phone', product)}
   className="block w-full bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg text-base sm:text-lg font-semibold transition-colors text-center"
 >
   Call for More Info: (859) 217-3800
 </a>
-                  <button 
-                    onClick={() => window.open(`mailto:appliancehouseky@gmail.com?subject=Inquiry about ${product.brand} ${product.modelNumber}&body=Hi, I'm interested in learning more about the ${product.brand} ${product.modelNumber} listed for ${product.actualPrice}.`, '_blank')}
+                  <button
+                    onClick={() => {
+                      trackContact('email', product);
+                      window.open(`mailto:appliancehouseky@gmail.com?subject=Inquiry about ${product.brand} ${product.modelNumber}&body=Hi, I'm interested in learning more about the ${product.brand} ${product.modelNumber} listed for ${product.actualPrice}.%0A%0A${encodeURIComponent(`https://www.appliancehouse.com${getProductPath(product)}`)}`, '_blank');
+                    }}
                     className="w-full bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-lg text-base sm:text-lg font-semibold transition-colors"
                   >
                     Email for Details
                   </button>
+                  <button
+                    onClick={handleShare}
+                    className="w-full bg-white border-2 border-gray-300 hover:border-blue-500 text-gray-800 px-6 py-3 rounded-lg text-base sm:text-lg font-semibold transition-colors"
+                  >
+                    {linkCopied ? 'Link copied!' : 'Share This Item'}
+                  </button>
                   <div className="text-center text-gray-600">
                     <p className="mb-2">Visit our showroom to see this item in person!</p>
-                    <p className="text-sm">5000 Park Central Ave, Suite F, Nicholasville, KY</p>
+                    <p className="text-sm">{STORE_ADDRESS.line1}, {STORE_ADDRESS.cityStateZip}</p>
+                    <p className="text-sm">{STORE_ADDRESS.directions}</p>
                   </div>
                 </div>
               </div>
@@ -2542,7 +2726,7 @@ const Navigation = () => (
 
   const getFilterOptions = (category) => {
     const baseFilters = {
-      brands: ['GE', 'Samsung', 'Whirlpool', 'LG', 'KitchenAid', 'Frigidaire', 'Maytag', 'Cafe', 'Bosch'],
+      brands: BRAND_NAMES,
       priceRanges: ['Under $500', '$500 - $1000', '$1000 - $2000', '$2000 - $3000', 'Over $3000']
     };
 
@@ -2551,7 +2735,7 @@ const Navigation = () => (
       'washer-dryer-sets': ['Front Load', 'Top Load'],
       'washers': ['Front Load', 'Top Load'],
       'freezers': ['Upright', 'Chest'],
-      'stoves': ['Electric Ranges', 'Gas Ranges', 'Wall Ovens', 'Range Hoods'],
+      'stoves': ['Electric Ranges', 'Gas Ranges', 'Wall Ovens', 'Range Hoods', 'Microwaves', 'Cooktops'],
     };
 
     return {
@@ -2751,7 +2935,7 @@ const Navigation = () => (
             <div 
               className="absolute inset-0 bg-cover bg-center bg-no-repeat"
               style={{
-                backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), url('images/lastimage.webp')`
+                backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)), url('/images/lastimage.webp')`
               }}
             />
             
@@ -2906,13 +3090,19 @@ const Navigation = () => (
                     </div>
                     <h4 className="text-lg font-semibold text-gray-900 mb-2">Visit Our Showroom</h4>
                     <p className="text-gray-600 mb-4">
-                      5000 Park Central Ave, Suite F<br />
-                      Nicholasville, KY 40356<br />
-                      Follow GPS to the back <br />
-                    
-                      Look for the baby blue sign!
-
+                      {STORE_ADDRESS.line1}<br />
+                      {STORE_ADDRESS.cityStateZip}<br />
+                      <span className="font-medium">{STORE_ADDRESS.directions}</span>
                     </p>
+                    <a
+                      href={STORE_ADDRESS.directionsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => trackContact('directions')}
+                      className="inline-block mb-4 text-blue-600 hover:text-blue-800 font-semibold"
+                    >
+                      Get Directions →
+                    </a>
                     <div>
                       <h4 className="text-lg font-semibold text-gray-900 mb-1">Store Hours</h4>
                       <div className="text-gray-600 text-sm">
@@ -2927,7 +3117,7 @@ const Navigation = () => (
 
                 <div className="bg-gray-100 rounded-2xl overflow-hidden">
                   <iframe
-                    src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3151.8354345093743!2d-84.57322!3d37.88063!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8842f0f0f0f0f0f0%3A0x0!2s5000%20Park%20Central%20Ave%2C%20Nicholasville%2C%20KY%2040356!5e0!3m2!1sen!2sus!4v1234567890123"
+                    src={STORE_ADDRESS.mapEmbedUrl}
                     width="100%"
                     height="400"
                     style={{ border: 0 }}
@@ -2968,7 +3158,7 @@ const Navigation = () => (
                     </div>
                     <div className="flex items-center">
                       <MapPin className="h-4 w-4 mr-2" />
-                      <span>5000 Park Central Ave, Suite F</span>
+                      <span>{STORE_ADDRESS.line1}, Nicholasville, KY</span>
                     </div>
                   </div>
                 </div>
@@ -2999,8 +3189,13 @@ const Navigation = () => (
   // Category Page with real products and improved responsive design
   if (currentPage === 'category') {
     const filterOptions = getFilterOptions(selectedCategory);
-    const displayProducts = getDisplayProducts()
-      .filter(item => item.category === selectedCategory)
+    const categoryProducts = getDisplayProducts().filter(item => item.category === selectedCategory);
+    // Only list brands that actually have items in this category (keeps the filter list short)
+    const brandsInCategory = new Set(categoryProducts.map(item => item.brand));
+    filterOptions.brands = filterOptions.brands.filter(brand =>
+      brandsInCategory.has(brand) || selectedFilters.brands.includes(brand)
+    );
+    const displayProducts = categoryProducts
       .filter(item => {
         if (selectedFilters.brands.length > 0 && !selectedFilters.brands.includes(item.brand)) {
           return false;
@@ -3042,7 +3237,7 @@ const Navigation = () => (
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="text-center py-8">
                 <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">
-                  {selectedCategory ? selectedCategory.replace('-', ' ').replace(/\b\w/g, l => l.toUpperCase()) : 'Category'}
+                  {selectedCategory ? getCategoryLabel(selectedCategory) : 'Category'}
                 </h1>
                 <p className="text-lg text-gray-600">
                   Browse our selection of premium appliances in this category
@@ -3216,15 +3411,20 @@ const Navigation = () => (
                                 </div>
                               </div>
                             </div>
-                            <button 
-                              onClick={() => {
+                            <a
+                              href={getProductPath(item)}
+                              onClick={(e) => {
+                                // Let ctrl/cmd-click open the product in a new tab
+                                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                                e.preventDefault();
                                 setSelectedProduct(item);
                                 setCurrentPage('product-detail');
+                                window.scrollTo(0, 0);
                               }}
-                              className="w-full bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700 transition-colors"
+                              className="block w-full text-center bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700 transition-colors"
                             >
                               View Details
-                            </button>
+                            </a>
                           </div>
                         </div>
                       ))}
@@ -3271,7 +3471,7 @@ const Navigation = () => (
                     </div>
                     <div className="flex items-center">
                       <MapPin className="h-4 w-4 mr-2" />
-                      <span>5000 Park Central Ave, Suite F</span>
+                      <span>{STORE_ADDRESS.line1}, Nicholasville, KY</span>
                     </div>
                   </div>
                 </div>
@@ -3340,9 +3540,19 @@ const Navigation = () => (
                     </div>
                     <h4 className="text-lg font-semibold text-gray-900 mb-2">Visit Our Showroom</h4>
                     <p className="text-gray-600 mb-4">
-                      5000 Park Central Ave, Suite F<br />
-                      Nicholasville, KY 40356
+                      {STORE_ADDRESS.line1}<br />
+                      {STORE_ADDRESS.cityStateZip}<br />
+                      <span className="font-medium">{STORE_ADDRESS.directions}</span>
                     </p>
+                    <a
+                      href={STORE_ADDRESS.directionsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => trackContact('directions')}
+                      className="inline-block mb-4 text-blue-600 hover:text-blue-800 font-semibold"
+                    >
+                      Get Directions →
+                    </a>
                     <div>
                       <h4 className="text-lg font-semibold text-gray-900 mb-1">Store Hours</h4>
                       <div className="text-gray-600 text-sm">
@@ -3358,7 +3568,7 @@ const Navigation = () => (
                 {/* Google Map Embed */}
                 <div className="bg-gray-100 rounded-2xl overflow-hidden">
                   <iframe
-                    src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3151.8354345093743!2d-84.57322!3d37.88063!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8842f0f0f0f0f0f0%3A0x0!2s5000%20Park%20Central%20Ave%2C%20Nicholasville%2C%20KY%2040356!5e0!3m2!1sen!2sus!4v1234567890123"
+                    src={STORE_ADDRESS.mapEmbedUrl}
                     width="100%"
                     height="400"
                     style={{ border: 0 }}
@@ -3399,7 +3609,7 @@ const Navigation = () => (
                     </div>
                     <div className="flex items-center">
                       <MapPin className="h-4 w-4 mr-2" />
-                      <span>5000 Park Central Ave, Suite F</span>
+                      <span>{STORE_ADDRESS.line1}, Nicholasville, KY</span>
                     </div>
                   </div>
                 </div>
@@ -3541,7 +3751,7 @@ const Navigation = () => (
                     </div>
                     <div className="flex items-center">
                       <MapPin className="h-4 w-4 mr-2" />
-                      <span>5000 Park Central Ave, Suite F</span>
+                      <span>{STORE_ADDRESS.line1}, Nicholasville, KY</span>
                     </div>
                   </div>
                 </div>

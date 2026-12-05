@@ -7,6 +7,7 @@ module.exports = {
     extend: {
       screens: {
         'nav': '1160px', // Custom breakpoint for navigation
+        'navfull': '1440px', // Wide enough to show the logo text next to the full menu
       },
     },
   },
