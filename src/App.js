@@ -2198,13 +2198,13 @@ const Navigation = () => (
             className="flex items-center space-x-2"
           >
             <img 
-              src="/images/logos/company-logo.jpg" 
+              src="/images/logos/logo-icon.png" 
               alt="Appliance House Logo" 
-              className="h-10 sm:h-12 w-auto"
+              className="h-10 sm:h-12 w-auto rounded-lg"
             />
             {/* Name is hidden only at mid desktop widths, where the full menu needs the room */}
             <span className="text-lg xl:text-xl font-extrabold tracking-tight text-gray-900 whitespace-nowrap nav:hidden navfull:inline">
-              Appliance <span className="text-blue-600">House</span>
+              Appliance House
             </span>
           </button>
         </div>
